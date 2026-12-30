@@ -26,7 +26,7 @@ The shell is zsh: write `${NEW}:path`, because `$NEW:path` applies history modif
 
 In that diff, look for:
 
-- **Keyboard target or file moves.** `build.sh` and the build command below name the target. Git followed `keyboard.json` into `reva/`, but check that our animation list landed in the file that is actually built.
+- **Keyboard target or file moves.** `build.sh` names the target. Git followed `keyboard.json` into `reva/`, but check that our animation list landed in the file that is actually built.
 - **`keymaps/oryx/` and `keymaps/default/`.** These are ZSA's reference for what a keymap needs. Port `keymaps/bit/` to match.
 - **`moonlander.c` / `moonlander.h`.** Our `keymap.c` uses `rawhid_state`, `keyboard_config`, `TOGGLE_LAYER_COLOR` and `LED_LEVEL`; find where they are defined now. Also check which `*_user` hooks get called.
 - **RGB.** Our keymap uses legacy `RGB_*` keycodes and `rgblight_*` calls. Check `quantum/quantum_keycodes_legacy.h`, `quantum/process_keycode/process_underglow.c` and the `rgblight_*` defines in `rgb_matrix.h`.
@@ -39,13 +39,12 @@ In that diff, look for:
 
 ## 3. Build
 
-There is no `qmk` or ARM toolchain on the Linux machine, so `build.sh` doesn't work there. Use Docker from the repo root (`util/docker_cmd.sh` needs a TTY and runs privileged):
-
 ```sh
-docker pull -q ghcr.io/qmk/qmk_cli
-docker run --rm --user $(id -u):$(id -g) -e HOME=/tmp -v $PWD:/qmk_firmware -w /qmk_firmware \
-  ghcr.io/qmk/qmk_cli qmk compile -j 12 -kb zsa/moonlander/reva -km bit
+docker pull -q ghcr.io/qmk/qmk_cli    # build.sh doesn't update an image it already has
+./build.sh
 ```
+
+There is no `qmk` or ARM toolchain on the Linux machine, so `build.sh` uses Docker there (not `util/docker_cmd.sh`, which needs a TTY and runs privileged). If `keymap.c` is missing, it prompts for the password, so let the user run it.
 
 The output is `zsa_moonlander_reva_bit.bin` in the repo root (gitignored).
 
