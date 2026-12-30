@@ -9,6 +9,21 @@ This repo is a personal fork of [`zsa/qmk_firmware`](https://github.com/zsa/qmk_
 
 Everything not listed below is unmodified ZSA code.
 
+## ⚠️ Secrets: don't open `keymap.c`
+
+`keyboards/zsa/moonlander/keymaps/bit/keymap.c` contains the user's password as a macro. It is trivially decodable, so anything that prints the macro leaks the password into the chat.
+
+- **Don't read, `cat`, `grep` or diff `keymap.c` unfiltered, and don't decode its macros.** Read `keymap.c.bak` instead: same keymap, no password. If you need something from the real file, ask the user to run this and paste the output:
+
+  ```sh
+  sed 's/SEND_STRING(.*/SEND_STRING(...);/' keyboards/zsa/moonlander/keymaps/bit/keymap.c
+  ```
+
+  `.claude/settings.json` denies Claude Code access to the file. Don't work around it (e.g. through a script or a copy).
+
+- **Never commit or share** `keymap.c`, `macro-emails.txt`, or build output (`.build/`, `*.bin`), which also contains the password. No `git add -f`.
+- **Don't ask for the password or run `rebind-macros.js` with it.** The user runs the script themselves. Test with a dummy password in a copy of the repo.
+
 ## Changes
 
 ### Personal keymap: `keyboards/zsa/moonlander/keymaps/bit/` (new)
@@ -24,6 +39,7 @@ Oryx-style keymap with five layers:
 | 4 | Function keys |
 
 - `keymap.c` also holds the per-layer LED colors (`ledmap`), the `ST_MACRO_*` macros and the `HSV_*` color keys.
+- `keymap.c` is gitignored because it contains a password (see the warning at the top). The checked-in version is `keymap.c.bak`, which `rebind-macros.js` creates from a `keymap.c` that has no `pwd_counter` yet. If `keymap.c` is missing, the script starts from the `.bak`. For lasting keymap changes, edit the `.bak`, delete `keymap.c` and rerun the script.
 - `config.h` sets `TAPPING_TERM` to 135 and the RGB startup speed to 60, among other things.
 - `keymap.json` loads ZSA's `zsa/oryx` and `zsa/defaults` modules, from the `modules/zsa` submodule.
 - `rules.mk` enables custom keyboard RGB effects. It disables console, command, mouse keys and space cadet.
@@ -51,8 +67,9 @@ The "multi" variants share these headers, so they get the change too. The floor 
 ### Helper files
 
 - `build.sh`: runs `qmk compile -kb zsa/moonlander/reva -km bit`, then `open ./.build/` (`open` is the macOS command). For building without a local `qmk`, see the Docker command in `update-fork.md`.
-- `make-macro.js`: `node make-macro.js '<text>'` writes a `SEND_STRING(...)` call to `make-macro.txt`, for pasting into `keymap.c`. The output uses `MACRO_DELAY`, which must be defined or replaced with a number. Known issue: for `[ ] { } \ ; :` it emits names this QMK version doesn't define (`X_LBRACKET`, `X_RBRACKET`, `X_BSLASH`, `X_SCOLON`). Use `X_LBRC`, `X_RBRC`, `X_BSLS` and `X_SCLN` instead.
-- `.gitignore`: ignores `make-macro.txt` and un-ignores the `bit` keymap.
+- `make-macro.js`: `node make-macro.js '<text>'` writes a `SEND_STRING(...)` call to `make-macro.txt`, for pasting into `keymap.c`. The output uses `MACRO_DELAY`, which must be defined or replaced with a number. Also exports `makeMacro(text, delay)`. Assumes a US layout.
+- `rebind-macros.js`: `./rebind-macros.sh` (or `node rebind-macros.js`) prompts for a password and rewrites the macros on layer 1 + `p`, `\`, `;` and `'` in `keymap.c`: two email addresses (from the gitignored `macro-emails.txt`, one per line), a `pwd_counter` increment, and the password, typed only if the counter is exactly 2.
+- `.gitignore`: ignores `make-macro.txt`, `macro-emails.txt` and the `bit` keymap's `keymap.c`, and un-ignores the rest of the `bit` keymap.
 - `update-fork.md`: runbook for moving to a newer ZSA firmware.
 
 ## Working on this fork

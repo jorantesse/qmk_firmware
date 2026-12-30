@@ -1,15 +1,14 @@
 const fs = require("fs");
 const { argv } = require('node:process');
 
-const macro = argv[argv.length - 1];
-console.log(`creating macro for: ${macro}`);
-
-let output = "SEND_STRING(";
-for (let i = 0; i < macro.length; ++i) {
-    let letter = macro[i];
-    output += (i > 0 ? " SS_DELAY(MACRO_DELAY) " : "") + tapKey(letter);
+/**
+ * @param {string} text what the macro should type (US layout)
+ * @param {string|number} delay milliseconds between key taps, or the name of a C define
+ * @returns {string} a SEND_STRING(...) statement
+ */
+function makeMacro(text, delay = "MACRO_DELAY") {
+    return `SEND_STRING(${[...text].map(tapKey).join(` SS_DELAY(${delay}) `)});`;
 }
-output += ");";
 
 /**
  * @see <a href="quantum/send_string_keycode.h">send_string_keycode.h</a>
@@ -32,11 +31,11 @@ function tapKey(letter) {
             X_SPACE
             X_MINUS
             X_EQUAL
-            X_LBRACKET
-            X_RBRACKET
-            X_BSLASH
+            X_LBRC
+            X_RBRC
+            X_BSLS
             X_NONUS_HASH
-            X_SCOLON
+            X_SCLN
             X_QUOTE
             X_GRAVE
             X_COMMA
@@ -72,28 +71,36 @@ function tapKey(letter) {
                 return `SS_TAP(X_MINUS)`;
             case "=":
                 return `SS_TAP(X_EQUAL)`;
+            case "_":
+                return `SS_LSFT(SS_TAP(X_MINUS))`;
+            case "+":
+                return `SS_LSFT(SS_TAP(X_EQUAL))`;
             case "[":
-                return `SS_TAP(X_LBRACKET)`;
+                return `SS_TAP(X_LBRC)`;
             case "]":
-                return `SS_TAP(X_RBRACKET)`;
+                return `SS_TAP(X_RBRC)`;
             case "{":
-                return `SS_LSFT(SS_TAP(X_LBRACKET))`;
+                return `SS_LSFT(SS_TAP(X_LBRC))`;
             case "}":
-                return `SS_LSFT(SS_TAP(X_RBRACKET))`;
+                return `SS_LSFT(SS_TAP(X_RBRC))`;
             case "\\":
-                return `SS_TAP(X_BSLASH)`;
+                return `SS_TAP(X_BSLS)`;
+            case "|":
+                return `SS_LSFT(SS_TAP(X_BSLS))`;
             // case "":
             //     return `SS_TAP(X_NONUS_HASH)`;
             case ";":
-                return `SS_TAP(X_SCOLON)`;
+                return `SS_TAP(X_SCLN)`;
             case ":":
-                return `SS_LSFT(SS_TAP(X_SCOLON))`;
+                return `SS_LSFT(SS_TAP(X_SCLN))`;
             case "'":
                 return `SS_TAP(X_QUOTE)`;
             case '"':
                 return `SS_LSFT(SS_TAP(X_QUOTE))`;
             case "`":
                 return `SS_TAP(X_GRAVE)`;
+            case "~":
+                return `SS_LSFT(SS_TAP(X_GRAVE))`;
             case ",":
                 return `SS_TAP(X_COMMA)`;
             case "<":
@@ -111,9 +118,11 @@ function tapKey(letter) {
     throw new Error(`can't translate letter '${letter}' to macro instruction`);
 }
 
-fs.writeFile("make-macro.txt", output, "utf8", (error) => {
-    if (error) {
-        throw error;
-    }
+module.exports = { makeMacro };
+
+if (require.main === module) {
+    const macro = argv[argv.length - 1];
+    console.log(`creating macro for: ${macro}`);
+    fs.writeFileSync("make-macro.txt", makeMacro(macro), "utf8");
     console.log("done;");
-});
+}

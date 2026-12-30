@@ -137,4 +137,6 @@ via*.json
 # bitofant
 make-macro.txt
 !/keyboards/zsa/moonlander/keymaps/bit**
-
+# contain secrets, see rebind-macros.js (keymap.c.bak is the version to check in)
+/keyboards/zsa/moonlander/keymaps/bit/keymap.c
+/macro-emails.txt
