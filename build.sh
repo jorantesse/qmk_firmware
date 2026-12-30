@@ -3,6 +3,8 @@
 # Uses a local qmk if there is one, otherwise Docker.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
+SECONDS=0 # bash counts this up; used for the total time
+prompt_seconds=0
 
 KEYBOARD=zsa/moonlander/reva
 KEYMAP=bit
@@ -27,7 +29,10 @@ git submodule update --init --recursive --depth 1 --jobs 8
 
 # keymap.c is not in git because it contains secrets, so generate it on a fresh clone
 if [[ ! -f keyboards/zsa/moonlander/keymaps/$KEYMAP/keymap.c ]]; then
+    # practically all of this is waiting for the user, so leave it out of the total time
+    start=$SECONDS
     ./rebind-macros.sh
+    prompt_seconds=$((SECONDS - start))
 fi
 
 build=(qmk compile -j "$(getconf _NPROCESSORS_ONLN)" -kb "$KEYBOARD" -km "$KEYMAP")
@@ -41,14 +46,15 @@ fi
 # full: nothing was left over from an earlier build
 full=true
 [[ -d .build/obj_${OUTPUT%.bin} ]] && full=false
-SECONDS=0
+start=$SECONDS
 "${build[@]}"
-seconds=$SECONDS
-printf '{"date":"%s","seconds":%d,"full":%s,"commit":"%s"}\n' \
-    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$seconds" "$full" "$(git rev-parse --short HEAD)" >> "$TIMES"
+seconds=$((SECONDS - start))
+total_seconds=$((SECONDS - prompt_seconds))
+printf '{"date":"%s","seconds":%d,"total_seconds":%d,"full":%s,"commit":"%s"}\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$seconds" "$total_seconds" "$full" "$(git rev-parse --short HEAD)" >> "$TIMES"
 
 echo
-echo "Build time: ${seconds}s (logged in $TIMES)"
+echo "Build time: ${seconds}s, ${total_seconds}s in total without prompts (logged in $TIMES)"
 echo "Firmware: $PWD/$OUTPUT"
 echo "It contains your password, so don't share it."
 
