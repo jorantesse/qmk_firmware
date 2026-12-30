@@ -1,0 +1,72 @@
+# Delta vs. ZSA's qmk_firmware
+
+This repo is a personal fork of [`zsa/qmk_firmware`](https://github.com/zsa/qmk_firmware), which is itself a trimmed-down fork of [`qmk/qmk_firmware`](https://github.com/qmk/qmk_firmware). This file covers only what this fork changes relative to **ZSA**.
+
+- **Branch with the changes:** `bit/firmware25` (`bit/firmware24` is the previous version, kept as a fallback)
+- **Base:** ZSA `firmware25` at `8581b2cde0` (2026-12-28)
+- **Size:** 17 files, +458 / -43, not counting `AGENTS.md` and `update-fork.md`
+- **Target hardware:** ZSA Moonlander only, built as revision A (`zsa/moonlander/reva`). The revision is assumed, not confirmed.
+
+Everything not listed below is unmodified ZSA code.
+
+## Changes
+
+### Personal keymap: `keyboards/zsa/moonlander/keymaps/bit/` (new)
+
+Oryx-style keymap with five layers:
+
+| Layer | Purpose |
+|---|---|
+| 0 | Base (QWERTY) |
+| 1 | Media/brightness, shortcuts, macros, number pad, arrows |
+| 2 | RGB and audio controls, `QK_BOOT` |
+| 3 | Number pad (keypad keycodes) |
+| 4 | Function keys |
+
+- `keymap.c` also holds the per-layer LED colors (`ledmap`), the `ST_MACRO_*` macros and the `HSV_*` color keys.
+- `config.h` sets `TAPPING_TERM` to 135 and the RGB startup speed to 60, among other things.
+- `keymap.json` loads ZSA's `zsa/oryx` and `zsa/defaults` modules, from the `modules/zsa` submodule.
+- `rules.mk` enables custom keyboard RGB effects. It disables console, command, mouse keys and space cadet.
+
+### Moonlander defaults (affect other Moonlander keymaps too)
+
+- `keyboards/zsa/moonlander/reva/keyboard.json` (revision A only; `revb` has ZSA's full list): all RGB matrix animations are disabled except `typing_heatmap`, `solid_reactive_multiwide`, `solid_reactive_multicross`, `solid_reactive_multinexus`, `multisplash` and `solid_multisplash`.
+- `keyboards/zsa/moonlander/post_config.h`: the default `STARTUP_SONG` is a Super Mario power-up sound. ZSA's original is kept as `MOONLANDER_DEFAULT_STARTUP_SONG`.
+
+### Permanent backlight in reactive animations (core change, affects every keyboard)
+
+One line, `if (hsv.v < 64) hsv.v = 64;`, is added to eight headers in `quantum/rgb_matrix/animations/`, so keys stay dimly lit instead of fading to black:
+
+- `solid_reactive_anim.h`
+- `solid_reactive_cross.h`
+- `solid_reactive_nexus.h`
+- `solid_reactive_simple_anim.h`
+- `solid_reactive_wide.h`
+- `solid_splash_anim.h`
+- `splash_anim.h`
+- `typing_heatmap_anim.h`
+
+The "multi" variants share these headers, so they get the change too. The floor is applied after brightness scaling, so these effects ignore brightness settings below 64.
+
+### Helper files
+
+- `build.sh`: runs `qmk compile -kb zsa/moonlander/reva -km bit`, then `open ./.build/` (`open` is the macOS command). For building without a local `qmk`, see the Docker command in `update-fork.md`.
+- `make-macro.js`: `node make-macro.js '<text>'` writes a `SEND_STRING(...)` call to `make-macro.txt`, for pasting into `keymap.c`. The output uses `MACRO_DELAY`, which must be defined or replaced with a number. Known issue: for `[ ] { } \ ; :` it emits names this QMK version doesn't define (`X_LBRACKET`, `X_RBRACKET`, `X_BSLASH`, `X_SCOLON`). Use `X_LBRC`, `X_RBRC`, `X_BSLS` and `X_SCLN` instead.
+- `.gitignore`: ignores `make-macro.txt` and un-ignores the `bit` keymap.
+- `update-fork.md`: runbook for moving to a newer ZSA firmware.
+
+## Working on this fork
+
+- Prefer changes in `keymaps/bit/`. Every edit outside it is something to carry across ZSA updates.
+- To see the current delta (using the base commit above):
+
+  ```sh
+  git diff 8581b2cde0 bit/firmware25
+  ```
+
+- ZSA's changes relative to QMK (such as removed keyboards and docs, and the ZSA modules) are not part of this fork's delta.
+
+## Upstream status (checked 2026-12-29)
+
+- `bit/firmware25` is level with ZSA's `firmware25`, their default branch.
+- It compiles, but hasn't been tested on hardware.
