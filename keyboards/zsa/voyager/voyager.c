@@ -2,9 +2,91 @@
 // Copyright 2023 Christopher Courtney, aka Drashna Jael're  (@drashna) <drashna@live.com>
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-#include "voyager.h"
+#include QMK_KEYBOARD_H
+
+#include "busdev.h"
+
+#ifdef COMMUNITY_MODULE_ORYX_ENABLE
+#    include "oryx.h"
+#endif // COMMUNITY_MODULE_ORYX_ENABLE
+#ifdef COMMUNITY_MODULE_DEFAULTS_ENABLE
+#     include "defaults.h"
+#endif
 
 keyboard_config_t keyboard_config;
+
+#if defined(RGB_MATRIX_ENABLE) && defined(IS31FL3731_I2C_ADDRESS_2)
+#    define VOYAGER_RIGHT_LED_DRIVER 1
+
+static busdev_id_t led_dev = BUSDEV_NONE;
+
+static busdev_step_t led_right_init_step(uint8_t addr, uint8_t step, uint16_t *delay_ms) {
+    return is31fl3731_resync(VOYAGER_RIGHT_LED_DRIVER) ? BUSDEV_STEP_DONE : BUSDEV_STEP_FAIL;
+}
+
+// The frame registers read back unreliably over the right-half cable, but the
+// function registers are readable in operating mode, one byte at a time. A
+// single bad readback is not proof of anything, so it takes two in a row.
+static bool led_right_verify(uint8_t addr) {
+    static uint8_t strikes = 0;
+
+    // Function-page configuration written by init, read back one register at a
+    // time (single-byte function-page reads are the only documented-readable
+    // access in operating mode). A corrupted display-option or auto-play
+    // register makes the hardware animate on its own.
+    static const uint8_t regs[5]     = {IS31FL3731_FUNCTION_REG_CONFIG, IS31FL3731_FUNCTION_REG_AUTO_PLAY_1, IS31FL3731_FUNCTION_REG_DISPLAY_OPTION, IS31FL3731_FUNCTION_REG_AUDIO_SYNC, IS31FL3731_FUNCTION_REG_SHUTDOWN};
+    static const uint8_t expected[5] = {0x00, 0x00, 0x00, 0x00, 0x01};
+
+    bool ok = true;
+    is31fl3731_select_page(VOYAGER_RIGHT_LED_DRIVER, IS31FL3731_COMMAND_FUNCTION);
+    for (uint8_t i = 0; i < sizeof(regs); i++) {
+        uint8_t value = 0xFF;
+        if (i2c_read_register(addr, regs[i], &value, 1, IS31FL3731_I2C_TIMEOUT) != I2C_STATUS_SUCCESS || value != expected[i]) {
+            ok = false;
+            break;
+        }
+    }
+    is31fl3731_select_page(VOYAGER_RIGHT_LED_DRIVER, IS31FL3731_COMMAND_FRAME_1);
+
+    if (ok) {
+        strikes = 0;
+        return true;
+    }
+    if (strikes < UINT8_MAX) {
+        strikes++;
+    }
+    return strikes < 2;
+}
+
+static const busdev_desc_t led_right_desc = {
+    .name               = "is31_right",
+    .addr               = IS31FL3731_I2C_ADDRESS_2 << 1,
+    .settle_ms          = 10,
+    .verify_interval_ms = 500,
+    .probe_timeout_ms   = 5,
+    .max_err_streak     = 1,
+    .probe              = NULL,
+    .init_step          = led_right_init_step,
+    .verify             = led_right_verify,
+    .on_state           = NULL,
+};
+
+bool is31fl3731_should_flush(uint8_t index) {
+    return index != VOYAGER_RIGHT_LED_DRIVER || busdev_is_up(led_dev);
+}
+
+void is31fl3731_write_failed(uint8_t index, i2c_status_t status) {
+    if (index == VOYAGER_RIGHT_LED_DRIVER) {
+        busdev_report_error(led_dev, status);
+    }
+}
+
+void voyager_right_led_resync(void) {
+    busdev_force_down(led_dev, BUSDEV_REASON_PEER);
+}
+#else
+void voyager_right_led_resync(void) {}
+#endif
 
 bool mcp23018_leds[2] = {0, 0};
 bool is_launching     = false;
@@ -21,18 +103,26 @@ static uint32_t dynamic_macro_led(uint32_t trigger_time, void *cb_arg) {
     return 100;
 }
 
-void dynamic_macro_record_start_user(int8_t direction) {
+bool dynamic_macro_record_start_kb(int8_t direction) {
+    if (!dynamic_macro_record_start_user(direction)) {
+        return false;
+    }
     if (dynamic_macro_token == INVALID_DEFERRED_TOKEN) {
         STATUS_LED_3(true);
         dynamic_macro_token = defer_exec(100, dynamic_macro_led, NULL);
     }
+    return true;
 }
 
-void dynamic_macro_record_end_user(int8_t direction) {
+bool dynamic_macro_record_end_kb(int8_t direction) {
+    if (!dynamic_macro_record_end_user(direction)) {
+        return false;
+    }
     if (cancel_deferred_exec(dynamic_macro_token)) {
         dynamic_macro_token = INVALID_DEFERRED_TOKEN;
         STATUS_LED_3(false);
     }
+    return true;
 }
 #    endif
 
@@ -96,9 +186,10 @@ void keyboard_pre_init_kb(void) {
 layer_state_t layer_state_set_kb(layer_state_t state) {
     state = layer_state_set_user(state);
 #if !defined(VOYAGER_USER_LEDS)
-#    ifdef ORYX_ENABLE
-    layer_state_set_oryx(state);
-    if (rawhid_state.status_led_control) return state;
+#    ifdef COMMUNITY_MODULE_ORYX_ENABLE
+    if (rawhid_state.status_led_control) {
+        return state;
+    }
 #    endif
     if (is_launching || !keyboard_config.led_level) return state;
     uint8_t layer = get_highest_layer(state);
@@ -114,7 +205,7 @@ layer_state_t layer_state_set_kb(layer_state_t state) {
 
 #ifdef RGB_MATRIX_ENABLE
 // clang-format off
-const is31_led PROGMEM g_is31_leds[RGB_MATRIX_LED_COUNT] = {
+const is31fl3731_led_t PROGMEM g_is31fl3731_leds[RGB_MATRIX_LED_COUNT] = {
 /* Refer to IS31 manual for these locations
  *   driver
  *   |  R location
@@ -240,9 +331,11 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
             if (record->event.pressed) {
                 keyboard_config.disable_layer_led ^= 1;
                 if (keyboard_config.disable_layer_led) rgb_matrix_set_color_all(0, 0, 0);
+                eeconfig_update_kb(keyboard_config.raw);
             }
             break;
         case RGB_TOG:
+        case QK_RGB_MATRIX_TOGGLE:
             if (record->event.pressed) {
                 switch (rgb_matrix_get_flags()) {
                     case LED_FLAG_ALL: {
@@ -263,6 +356,9 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
 void keyboard_post_init_kb(void) {
 #ifdef RGB_MATRIX_ENABLE
     rgb_matrix_enable_noeeprom();
+#endif
+#ifdef VOYAGER_RIGHT_LED_DRIVER
+    led_dev = busdev_register(&led_right_desc);
 #endif
 
     keyboard_config.raw = eeconfig_read_kb();

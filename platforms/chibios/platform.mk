@@ -155,6 +155,10 @@ ifdef WB32_BOOTLOADER_ADDRESS
     OPT_DEFS += -DWB32_BOOTLOADER_ADDRESS=$(WB32_BOOTLOADER_ADDRESS)
 endif
 
+ifdef AT32_BOOTLOADER_ADDRESS
+    OPT_DEFS += -DAT32_BOOTLOADER_ADDRESS=$(AT32_BOOTLOADER_ADDRESS)
+endif
+
 # Work out if we need to set up the include for the bootloader definitions
 ifneq ("$(wildcard $(KEYBOARD_PATH_5)/bootloader_defs.h)","")
     OPT_DEFS += -include $(KEYBOARD_PATH_5)/bootloader_defs.h
@@ -418,9 +422,15 @@ else
     # ARM toolchain specific configuration
     TOOLCHAIN ?= arm-none-eabi-
 
-    # Toolchain specific Linker flags
-    TOOLCHAIN_LDFLAGS = -Wl,--no-wchar-size-warning \
-                        --specs=nano.specs
+    # Toolchain specific flags
+    TOOLCHAIN_LDFLAGS = -Wl,--no-wchar-size-warning
+    ifeq ($(shell $(TOOLCHAIN)gcc --specs=nano.specs -E - 2>/dev/null >/dev/null </dev/null ; echo $$?),0)
+        TOOLCHAIN_LDFLAGS += --specs=nano.specs
+    else ifeq ($(shell $(TOOLCHAIN)gcc --specs=picolibc.specs -E - 2>/dev/null >/dev/null </dev/null ; echo $$?),0)
+        TOOLCHAIN_CFLAGS = --specs=picolibc.specs
+        TOOLCHAIN_LDFLAGS += -T $(PLATFORM_COMMON_DIR)/picolibc.ld
+        OPT_DEFS += -DUSE_PICOLIBC
+    endif
 
     # MCU architecture flags
     MCUFLAGS = -mcpu=$(MCU) \
