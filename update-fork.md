@@ -57,7 +57,7 @@ The output is `zsa_moonlander_reva_bit.bin` in the repo root (gitignored).
 ## 5. Wrap up
 
 - Update `AGENTS.md` (branch, base commit, paths, upstream status) and this file.
-- Check that `build.sh` still matches the repo: keyboard target, keymap, Docker image, and the branch name if it contains one by then.
+- Update `build.sh` for the new branch: keyboard target, keymap, Docker image, and the branch name if it contains one by then. The new firmware must build with a plain `./build.sh`.
 - Tell the user about behavior changes, and that RGB settings stored in EEPROM may reset.
 - Push only if asked.
 
