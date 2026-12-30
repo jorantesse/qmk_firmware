@@ -76,6 +76,8 @@ The "multi" variants share these headers, so they get the change too. The floor 
 ## Working on this fork
 
 - Prefer changes in `keymaps/bit/`. Every edit outside it is something to carry across ZSA updates.
+- Build with `./build.sh`, not with your own `qmk` or Docker commands. If `keymap.c` is missing it prompts for the password, so let the user run it. It also replaces the firmware on the webserver; for test builds, use a copy of the repo with a dummy password and `HOME` set to an empty folder.
+- Keep `build.sh` in sync with the repo. It builds whatever is checked out and contains no branch name, but it does hard-code the keyboard target (`zsa/moonlander/reva`), the keymap name, the Docker image and the webserver path. Update it when any of those change, and if a branch name is ever added, when moving to a new `bit/firmwareNN`.
 - To see the current delta (using the base commit above):
 
   ```sh
