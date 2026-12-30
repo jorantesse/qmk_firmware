@@ -74,36 +74,55 @@ function replaceMacro(source, macro, statements) {
     return source.replace(pattern, () => `case ${macro}:\n    if (record->event.pressed) {\n${body}    }\n    break;`);
 }
 
-function readEmails() {
-    if (!fs.existsSync(EMAILS)) throw new Error(`${EMAILS} is missing; it needs two lines, one email address each`);
-    const emails = fs.readFileSync(EMAILS, "utf8").split("\n").map((line) => line.trim()).filter(Boolean);
-    if (emails.length !== 2) throw new Error(`expected 2 email addresses in ${EMAILS}, found ${emails.length}`);
-    return emails;
-}
-
-function promptHidden(question) {
+function prompt(question, { hidden = false } = {}) {
     return new Promise((resolve, reject) => {
-        process.stdout.write(question);
-        const output = new Writable({ write: (_chunk, _encoding, done) => done() });
-        const rl = readline.createInterface({ input: process.stdin, output, terminal: true, historySize: 0 });
+        const silent = new Writable({ write: (_chunk, _encoding, done) => done() });
+        if (hidden) process.stdout.write(question);
+        const rl = readline.createInterface({
+            input: process.stdin,
+            output: hidden ? silent : process.stdout,
+            terminal: true,
+            historySize: 0,
+            prompt: hidden ? "" : question,
+        });
         let answer = null;
         rl.on("line", (line) => {
             answer = line;
             rl.close();
         });
         rl.on("close", () => {
-            process.stdout.write("\n");
+            if (hidden || answer === null) process.stdout.write("\n");
             answer === null ? reject(new Error("cancelled")) : resolve(answer);
         });
+        rl.prompt();
     });
+}
+
+/** Reads the email addresses, asking for them first if the file is missing or empty. */
+async function readEmails() {
+    const content = fs.existsSync(EMAILS) ? fs.readFileSync(EMAILS, "utf8") : "";
+    const emails = content.split("\n").map((line) => line.trim()).filter(Boolean);
+    if (emails.length === 0) {
+        if (!process.stdin.isTTY) throw new Error(`${EMAILS} is empty; it needs two lines, one email address each`);
+        for (const key of ["p", "\\"]) {
+            const email = (await prompt(`Email address for ${key}: `)).trim();
+            if (!email) throw new Error("email address is empty");
+            makeMacro(email); // throws if it contains characters we can't type
+            emails.push(email);
+        }
+        fs.writeFileSync(EMAILS, `${emails.join("\n")}\n`, { mode: 0o600 });
+        console.log("saved macro-emails.txt");
+    }
+    if (emails.length !== 2) throw new Error(`expected 2 email addresses in ${EMAILS}, found ${emails.length}`);
+    return emails;
 }
 
 /** Prompts without echo, or reads stdin if piped. Not an argument: those end up in shell history. */
 async function readPassword() {
     let password;
     if (process.stdin.isTTY) {
-        password = await promptHidden("Password: ");
-        if ((await promptHidden("Repeat password: ")) !== password) throw new Error("passwords don't match");
+        password = await prompt("Password: ", { hidden: true });
+        if ((await prompt("Repeat password: ", { hidden: true })) !== password) throw new Error("passwords don't match");
     } else {
         password = fs.readFileSync(0, "utf8").replace(/\r?\n$/, "");
     }
@@ -133,7 +152,7 @@ async function main() {
     const countMacro = macroForKey(macros, "KC_SCLN", "KC_SEMICOLON");
     const passwordMacro = macroForKey(macros, "KC_QUOT", "KC_QUOTE");
 
-    const [email1, email2] = readEmails();
+    const [email1, email2] = await readEmails();
     const password = await readPassword();
 
     let source = original;
