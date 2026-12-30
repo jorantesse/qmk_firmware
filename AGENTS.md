@@ -4,7 +4,7 @@ This repo is a personal fork of [`zsa/qmk_firmware`](https://github.com/zsa/qmk_
 
 - **Branch with the changes:** `bit/firmware25` (`bit/firmware24` is the previous version, kept as a fallback)
 - **Base:** ZSA `firmware25` at `8581b2cde0` (2026-12-28)
-- **Size:** 20 files, +733 / -43, not counting `AGENTS.md` and `update-fork.md`
+- **Size:** 21 files, +771 / -43, not counting `AGENTS.md` and `update-fork.md`
 - **Target hardware:** ZSA Moonlander only, built as revision A (`zsa/moonlander/reva`). The revision is assumed, not confirmed.
 
 Everything not listed below is unmodified ZSA code.
@@ -69,6 +69,7 @@ The "multi" variants share these headers, so they get the change too. The floor 
 - `build.sh`: `./build.sh` builds the firmware and prints the path of the `.bin`. It updates the submodules, runs `rebind-macros.sh` if `keymap.c` is missing, and compiles `zsa/moonlander/reva` with a local `qmk` if installed, otherwise in Docker. If `~/src/webserver` exists, it also copies the `.bin` to `https://riuna.com/static/`, replacing the previous one. That site is public and the file contains the password, so the script first checks that the webserver's access gate refuses outside clients. Don't remove that check. Each successful build appends its times to the gitignored `build-times.jsonl`: `seconds` is the compile time, `total_seconds` also includes updating submodules and downloading the Docker image, but not the time spent in `rebind-macros.sh` prompts or copying to the webserver. `full` is false for incremental builds.
 - `make-macro.js`: `node make-macro.js '<text>'` writes a `SEND_STRING(...)` call to `make-macro.txt`, for pasting into `keymap.c`. The output uses `MACRO_DELAY`, which must be defined or replaced with a number. Also exports `makeMacro(text, delay)`. Assumes a US layout.
 - `rebind-macros.js`: `./rebind-macros.sh` (or `node rebind-macros.js`) prompts for a password and rewrites the macros on layer 1 + `p`, `\`, `;` and `'` in `keymap.c`: two email addresses (from the gitignored `macro-emails.txt`, one per line; the script asks for them if the file is missing or empty), a `pwd_counter` increment, and the password, typed only if the counter is exactly 2.
+- `push.sh`: `./push.sh` commits all local changes, including untracked files, and pushes the current branch. The commit message comes from the user's local LLM script (`~/scripts/infer.sh`); if that fails, it asks for one. It refuses to commit copies of the generated `keymap.c`, `macro-emails*` files and firmware files. Don't remove that check.
 - `.gitignore`: ignores `build-times.jsonl`, `make-macro.txt`, `macro-emails.txt` and the `bit` keymap's `keymap.c`, and un-ignores the rest of the `bit` keymap.
 - `update-fork.md`: runbook for moving to a newer ZSA firmware.
 
