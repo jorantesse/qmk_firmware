@@ -24,7 +24,7 @@ else
     git status --short
     diff=$(git diff --cached --stat --patch)
     # cut off long diffs, they don't fit into the model's context
-    message=$("$INFER" "Generate a terse git commit message for this diff, max 10 words. Reply with only the message, on one line, without quotes." <<<"${diff:0:40000}") || message=
+    message=$("$INFER" "Write a one-line git commit message for this diff. Start with a capitalized verb, max 10 words." <<<"${diff:0:40000}") || message=
     message=${message%%$'\n'*}
     if [[ -z $message ]]; then
         echo "infer returned no commit message." >&2
