@@ -8,6 +8,7 @@ KEYBOARD=zsa/moonlander/reva
 KEYMAP=bit
 IMAGE=ghcr.io/qmk/qmk_cli
 OUTPUT="${KEYBOARD//\//_}_$KEYMAP.bin"
+TIMES=build-times.jsonl
 SITE="$HOME/src/webserver/html/riuna.com"
 
 # Asks the local webserver for a path on riuna.com as if from outside the home network
@@ -31,12 +32,23 @@ fi
 
 build=(qmk compile -j "$(getconf _NPROCESSORS_ONLN)" -kb "$KEYBOARD" -km "$KEYMAP")
 if ! command -v qmk >/dev/null; then
+    # download the image first, so it doesn't count towards the build time
+    docker image inspect "$IMAGE" >/dev/null 2>&1 || docker pull "$IMAGE"
     build=(docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp
         -v "$PWD:/qmk_firmware" -w /qmk_firmware "$IMAGE" "${build[@]}")
 fi
+
+# full: nothing was left over from an earlier build
+full=true
+[[ -d .build/obj_${OUTPUT%.bin} ]] && full=false
+SECONDS=0
 "${build[@]}"
+seconds=$SECONDS
+printf '{"date":"%s","seconds":%d,"full":%s,"commit":"%s"}\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$seconds" "$full" "$(git rev-parse --short HEAD)" >> "$TIMES"
 
 echo
+echo "Build time: ${seconds}s (logged in $TIMES)"
 echo "Firmware: $PWD/$OUTPUT"
 echo "It contains your password, so don't share it."
 

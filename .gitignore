@@ -135,6 +135,7 @@ via*.json
 !/keyboards/zsa/**/keymaps/oryx/**
 
 # bitofant
+build-times.jsonl
 make-macro.txt
 !/keyboards/zsa/moonlander/keymaps/bit**
 # contain secrets, see rebind-macros.js (keymap.c.bak is the version to check in)
